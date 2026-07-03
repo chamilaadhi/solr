@@ -20,7 +20,6 @@ import static org.apache.solr.common.cloud.ZkStateReader.HTTPS;
 import static org.apache.solr.common.cloud.ZkStateReader.HTTPS_PORT_PROP;
 
 import io.opentelemetry.api.common.Attributes;
-import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -46,7 +45,6 @@ import org.apache.solr.logging.MDCLoggingContext;
 import org.apache.solr.metrics.SolrMetricProducer;
 import org.apache.solr.metrics.SolrMetricsContext;
 import org.apache.solr.metrics.otel.OtelUnit;
-import org.apache.zookeeper.KeeperException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -248,7 +246,12 @@ public class ZkContainer {
       } catch (TimeoutException e) {
         log.error("Could not connect to ZooKeeper", e);
         throw new ZooKeeperException(SolrException.ErrorCode.SERVER_ERROR, "", e);
-      } catch (IOException | KeeperException e) {
+      } catch (Exception e) {
+        // Re-throw unchecked exceptions unchanged; originally only IOException and
+        // KeeperException were caught here.
+        if (e instanceof RuntimeException) {
+          throw (RuntimeException) e;
+        }
         log.error("", e);
         throw new ZooKeeperException(SolrException.ErrorCode.SERVER_ERROR, "", e);
       }
@@ -286,19 +289,21 @@ public class ZkContainer {
               // Restore the interrupted status
               Thread.currentThread().interrupt();
               log.error("Interrupted", e);
-            } catch (KeeperException e) {
-              log.error("KeeperException registering core {}", core.getName(), e);
             } catch (IllegalStateException ignore) {
 
             } catch (Exception e) {
-              log.error("Exception registering core {}", core.getName(), e);
-              try {
-                zkController.publish(cd, Replica.State.DOWN);
-              } catch (InterruptedException e1) {
-                Thread.currentThread().interrupt();
-                log.error("Interrupted", e1);
-              } catch (Exception e1) {
-                log.error("Exception publishing down state for core {}", core.getName(), e1);
+              log.error("{} registering core {}", e.getClass().getSimpleName(), core.getName(), e);
+              // Originally a KeeperException here was only logged (no DOWN publish); preserve
+              // that by skipping the DOWN publish for ZooKeeper exceptions.
+              if (!e.getClass().getName().startsWith("org.apache.zookeeper.")) {
+                try {
+                  zkController.publish(cd, Replica.State.DOWN);
+                } catch (InterruptedException e1) {
+                  Thread.currentThread().interrupt();
+                  log.error("Interrupted", e1);
+                } catch (Exception e1) {
+                  log.error("Exception publishing down state for core {}", core.getName(), e1);
+                }
               }
             }
           } finally {

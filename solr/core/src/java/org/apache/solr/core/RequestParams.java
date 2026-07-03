@@ -30,7 +30,6 @@ import org.apache.solr.common.SolrException;
 import org.apache.solr.common.cloud.SolrZkClient;
 import org.apache.solr.common.params.MultiMapSolrParams;
 import org.apache.solr.common.util.Utils;
-import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.data.Stat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -161,8 +160,20 @@ public class RequestParams implements MapSerializable {
             log.info("request params refreshed to version {}", requestParams.getZnodeVersion());
           }
         }
-      } catch (KeeperException | InterruptedException e) {
-        SolrZkClient.checkInterrupted(e);
+      } catch (Exception e) {
+        // Originally this caught KeeperException (and its subclasses) and InterruptedException.
+        // Match those by type/name so we don't reference the ZooKeeper class, and let anything
+        // else propagate exactly as it did before.
+        if (e instanceof InterruptedException
+            || e.getClass().getName().startsWith("org.apache.zookeeper.")) {
+          SolrZkClient.checkInterrupted(e);
+          throw new SolrException(SolrException.ErrorCode.SERVER_ERROR, e);
+        }
+        // The original narrower catch did not catch unchecked exceptions, so re-throw them
+        // unchanged instead of wrapping them, preserving the previous propagation behavior.
+        if (e instanceof RuntimeException) {
+          throw (RuntimeException) e;
+        }
         throw new SolrException(SolrException.ErrorCode.SERVER_ERROR, e);
       }
 

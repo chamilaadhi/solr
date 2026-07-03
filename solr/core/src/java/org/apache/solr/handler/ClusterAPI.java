@@ -31,7 +31,6 @@ import static org.apache.solr.core.RateLimiterConfig.RL_CONFIG_KEY;
 import static org.apache.solr.security.PermissionNameProvider.Name.COLL_EDIT_PERM;
 import static org.apache.solr.security.PermissionNameProvider.Name.COLL_READ_PERM;
 
-import java.io.IOException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -59,7 +58,6 @@ import org.apache.solr.handler.admin.CollectionsHandler;
 import org.apache.solr.handler.admin.ConfigSetsHandler;
 import org.apache.solr.request.SolrQueryRequest;
 import org.apache.solr.response.SolrQueryResponse;
-import org.apache.zookeeper.KeeperException;
 
 /** All V2 APIs that have a prefix of /api/cluster/ */
 public class ClusterAPI {
@@ -185,8 +183,7 @@ public class ClusterAPI {
   }
 
   public static List<String> getNodesByRole(
-      NodeRoles.Role role, String mode, DistribStateManager zk)
-      throws InterruptedException, IOException, KeeperException {
+      NodeRoles.Role role, String mode, DistribStateManager zk) throws Exception {
     try {
       return zk.listData(ZkStateReader.NODE_ROLES + "/" + role + "/" + mode);
     } catch (NoSuchElementException e) {

@@ -182,7 +182,6 @@ import org.apache.solr.util.plugin.NamedListInitializedPlugin;
 import org.apache.solr.util.plugin.PluginInfoInitialized;
 import org.apache.solr.util.plugin.SolrCoreAware;
 import org.apache.solr.util.stats.MetricUtils;
-import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.data.Stat;
 import org.eclipse.jetty.io.RuntimeIOException;
 import org.glassfish.jersey.server.ApplicationHandler;
@@ -3576,12 +3575,18 @@ public class SolrCore implements SolrInfoBean, Closeable {
         return true;
       }
       return false;
-    } catch (KeeperException.NoNodeException nne) {
-      // no problem
-    } catch (KeeperException e) {
-      log.error("error refreshing solrconfig ", e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
+    } catch (Exception e) {
+      // The original narrower catch did not catch unchecked exceptions, so re-throw them
+      // unchanged instead of swallowing them, preserving the previous propagation behavior.
+      if (e instanceof RuntimeException) {
+        throw (RuntimeException) e;
+      }
+      // KeeperException.NoNodeException is expected here ("no problem"); log anything else
+      if (!"NoNodeException".equals(e.getClass().getSimpleName())) {
+        log.error("error refreshing solrconfig ", e);
+      }
     }
     return false;
   }

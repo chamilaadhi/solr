@@ -160,7 +160,6 @@ import org.apache.solr.util.OrderedExecutor;
 import org.apache.solr.util.StartupLoggingUtils;
 import org.apache.solr.util.stats.MetricUtils;
 import org.apache.solr.util.tracing.TraceUtils;
-import org.apache.zookeeper.KeeperException;
 import org.glassfish.hk2.utilities.binding.AbstractBinder;
 import org.glassfish.jersey.server.ApplicationHandler;
 import org.noggit.JSONParser;
@@ -1096,7 +1095,12 @@ public class CoreContainer {
         try {
           log.info("This node has been started as a preferred overseer");
           zkSys.getZkController().setPreferredOverseer();
-        } catch (KeeperException | InterruptedException e) {
+        } catch (Exception e) {
+          // Re-throw unchecked exceptions unchanged; originally only KeeperException and
+          // InterruptedException were caught here.
+          if (e instanceof RuntimeException) {
+            throw (RuntimeException) e;
+          }
           throw new SolrException(ErrorCode.SERVER_ERROR, e);
         }
       }
@@ -1541,10 +1545,8 @@ public class CoreContainer {
           } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.error("interrupted", e);
-          } catch (KeeperException e) {
-            log.error("KeeperException unregistering core {}", coreName, e);
           } catch (Exception e) {
-            log.error("Exception unregistering core {}", coreName, e);
+            log.error("{} unregistering core {}", e.getClass().getSimpleName(), coreName, e);
           }
         }
 
@@ -2124,9 +2126,6 @@ public class CoreContainer {
         throw new SolrException(
             ErrorCode.SERVER_ERROR,
             "Interrupted while unregistering core [" + name + "] from cloud state");
-      } catch (KeeperException e) {
-        throw new SolrException(
-            ErrorCode.SERVER_ERROR, "Error unregistering core [" + name + "] from cloud state", e);
       } catch (Exception e) {
         throw new SolrException(
             ErrorCode.SERVER_ERROR, "Error unregistering core [" + name + "] from cloud state", e);
